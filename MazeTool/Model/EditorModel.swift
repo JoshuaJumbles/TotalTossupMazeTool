@@ -10,6 +10,7 @@ final class EditorModel {
         case double = "Double"
         case room = "Room"
         case mark = "Mark"
+        case tunnel = "Tunnel"
         case erase = "Erase"
 
         var id: Self { self }
@@ -111,7 +112,7 @@ final class EditorModel {
             break
         case .room:
             roomPreview = Room(from: firstCell, to: cell)
-        case .mark:
+        case .mark, .tunnel:
             break
         case .erase:
             // Dragging over a room leaves it alone; only a stroke that starts on a room removes it.
@@ -203,6 +204,12 @@ final class EditorModel {
             roomPreview = Room(from: cell, to: cell)
         case .mark:
             document.maze.cycleMarker(at: cell)
+        case .tunnel:
+            // A cell that is its own mirror image is toggled once, not marked and then flipped.
+            var toggled: Set<Cell> = []
+            for image in images(ofCell: cell) where toggled.insert(image).inserted {
+                document.maze.toggleCrossover(at: image)
+            }
         case .erase:
             for image in images(ofCell: cell) where !document.maze.removeRoom(at: image) {
                 document.maze.erase(image)

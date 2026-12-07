@@ -153,12 +153,31 @@ private struct EditorScreen: View {
                 Spacer()
                 raceButton(analysis)
             }
-            Picker("Tool", selection: $model.tool) {
+            HStack(spacing: 4) {
                 ForEach(EditorModel.Tool.allCases) { tool in
-                    Text(tool.rawValue).tag(tool)
+                    Button {
+                        model.tool = tool
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: tool.systemImage)
+                                .font(.body.weight(.medium))
+                                .frame(height: 22)
+                            Text(tool.rawValue)
+                                .font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(
+                            model.tool == tool ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
+                            in: RoundedRectangle(cornerRadius: 10)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(model.tool == tool ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .accessibilityAddTraits(model.tool == tool ? .isSelected : [])
                 }
             }
-            .pickerStyle(.segmented)
         }
         // Keeps the controls a comfortable width on an iPad in portrait.
         .frame(maxWidth: 560)
@@ -255,6 +274,7 @@ private extension EditorModel.Tool {
         case .double: "equal"
         case .room: "square.dashed"
         case .mark: "flag"
+        case .tunnel: "arrow.up.and.down.and.arrow.left.and.right"
         case .erase: "eraser"
         }
     }
