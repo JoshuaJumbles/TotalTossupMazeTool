@@ -27,9 +27,18 @@ struct Route: Equatable {
         var anchor: Anchor
     }
 
+    /// One pass straight through a crossover cell.
+    struct Crossing: Equatable {
+        var cell: Cell
+        /// Whether the pass runs left to right, as opposed to top to bottom.
+        var horizontal: Bool
+    }
+
     let team: Team
-    /// Corridor cells on the route, in walking order.
+    /// Corridor cells on the route, in walking order. Crossover cells are in `crossings` instead.
     var cells: [Cell] = []
+    /// Crossovers passed through. A route that loops over itself lists a cell twice, once per axis.
+    var crossings: [Crossing] = []
     /// Rooms passed through between the Start and the End.
     var rooms: [Room] = []
     var stops: [Stop] = []
@@ -83,7 +92,7 @@ struct MazeAnalysis {
             issues.append(MazeIssue(message: "No End room"))
         }
 
-        let routeCells = Set(routes.values.flatMap(\.cells))
+        let routeCells = Set(routes.values.flatMap { $0.cells + $0.crossings.map(\.cell) })
         var strayCells: [Cell] = []
         for y in 0..<maze.height {
             for x in 0..<maze.width {
@@ -107,6 +116,24 @@ struct MazeAnalysis {
             issues.append(MazeIssue(
                 message: "\(Self.count(strayRooms.count, "room")) not on a route",
                 cells: strayRooms.flatMap(\.cells)
+            ))
+        }
+
+        let unfinished = maze.crossovers.map(\.cell).filter { !maze.isBridged($0) }
+        if !unfinished.isEmpty {
+            issues.append(MazeIssue(
+                message: "\(Self.count(unfinished.count, "crossover")) without two paths straight through",
+                cells: unfinished
+            ))
+        }
+        let besideRooms = maze.crossovers.map(\.cell).filter { cell in
+            Direction.allCases.contains { maze.room(at: cell.neighbor($0)) != nil }
+        }
+        if !besideRooms.isEmpty {
+            issues.append(MazeIssue(
+                message: "\(Self.count(besideRooms.count, "crossover")) next to a room",
+                cells: besideRooms,
+                marksCanvas: true
             ))
         }
 
@@ -173,6 +200,20 @@ struct MazeAnalysis {
                 }
                 previous = onward[0].inside
                 current = onward[0].outside
+                continue
+            }
+
+            if maze.crossover(at: current) != nil {
+                // Straight through, whatever else meets the cell. Not a corner, so not a stop.
+                let next = Cell(x: current.x * 2 - previous.x, y: current.y * 2 - previous.y)
+                let crossing = Route.Crossing(cell: current, horizontal: next.y == current.y)
+                guard !route.crossings.contains(crossing) else { return stopped("path loops back on itself", at: current) }
+                guard maze.isOpen(current, next) else {
+                    return stopped("path can't go straight through a crossover", at: current)
+                }
+                route.crossings.append(crossing)
+                previous = current
+                current = next
                 continue
             }
 

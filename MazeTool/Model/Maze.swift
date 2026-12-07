@@ -29,6 +29,17 @@ enum Direction: CaseIterable {
     }
 }
 
+/// A cell where two straight paths cross without joining: one bridges over, the other
+/// tunnels under. Marked first, then fulfilled by drawing a path through on each axis.
+struct Crossover: Codable, Equatable {
+    var x: Int
+    var y: Int
+    /// Whether the left-to-right path is the bridge. Purely a matter of looks.
+    var horizontalOnTop = true
+
+    var cell: Cell { Cell(x: x, y: y) }
+}
+
 /// Grid maze content. A carved cell is open floor; connections live on the edges
 /// between adjacent cells, and a wall is any edge of a carved cell with no connection.
 struct Maze: Equatable {
@@ -36,6 +47,7 @@ struct Maze: Equatable {
     let height: Int
     /// Rooms never overlap each other.
     private(set) var rooms: [Room] = []
+    private(set) var crossovers: [Crossover] = []
 
     private var carved: [Bool]
     /// Connection from each cell to its right-hand neighbour, row-major. The last column is unused.
@@ -80,6 +92,33 @@ struct Maze: Equatable {
         setOpen(true, edge)
     }
 
+    func crossover(at cell: Cell) -> Crossover? {
+        crossovers.first { $0.cell == cell }
+    }
+
+    /// Whether the crossover at `cell` has a path through on both axes, so it draws as a bridge.
+    func isBridged(_ cell: Cell) -> Bool {
+        crossover(at: cell) != nil && Direction.allCases.allSatisfy { isOpen(cell, cell.neighbor($0)) }
+    }
+
+    /// A crossover needs a cell on every side for its paths to run straight through, so it
+    /// can't sit on the border, and it can't sit inside a room.
+    func canMarkCrossover(at cell: Cell) -> Bool {
+        (1..<width - 1).contains(cell.x) && (1..<height - 1).contains(cell.y) && room(at: cell) == nil
+    }
+
+    /// Marks `cell` as a crossover, or flips which path is on top if it already is one.
+    @discardableResult
+    mutating func toggleCrossover(at cell: Cell) -> Bool {
+        if let index = crossovers.firstIndex(where: { $0.cell == cell }) {
+            crossovers[index].horizontalOnTop.toggle()
+            return true
+        }
+        guard canMarkCrossover(at: cell) else { return false }
+        crossovers.append(Crossover(x: cell.x, y: cell.y))
+        return true
+    }
+
     func room(at cell: Cell) -> Room? {
         rooms.first { $0.contains(cell) }
     }
@@ -96,6 +135,7 @@ struct Maze: Equatable {
     mutating func addRoom(_ room: Room) -> Bool {
         guard canAddRoom(room) else { return false }
         rooms.append(room)
+        crossovers.removeAll { room.contains($0.cell) }
         for cell in room.cells {
             for direction in [Direction.right, .down] where room.contains(cell.neighbor(direction)) {
                 connect(cell, cell.neighbor(direction))
@@ -122,11 +162,12 @@ struct Maze: Equatable {
         return true
     }
 
-    /// Fills the cell back in and closes its connections. Room cells are left alone;
-    /// a room is only removed whole, with `removeRoom(at:)`.
+    /// Fills the cell back in, closes its connections and removes any crossover mark.
+    /// Room cells are left alone; a room is only removed whole, with `removeRoom(at:)`.
     mutating func erase(_ cell: Cell) {
         guard contains(cell), room(at: cell) == nil else { return }
         carved[index(cell)] = false
+        crossovers.removeAll { $0.cell == cell }
         for direction in Direction.allCases {
             if let edge = edge(cell, cell.neighbor(direction)) {
                 setOpen(false, edge)
@@ -232,7 +273,7 @@ struct Maze: Equatable {
 /// Encoded as one string per row ("#" set, "." clear) so saved files stay small and readable.
 extension Maze: Codable {
     private enum CodingKeys: String, CodingKey {
-        case width, height, cells, right, down, rooms
+        case width, height, cells, right, down, rooms, crossovers
     }
 
     init(from decoder: Decoder) throws {
@@ -246,6 +287,7 @@ extension Maze: Codable {
         openDown = try flags(in: container, forKey: .down)
         // Files saved before rooms existed have no rooms key.
         rooms = try container.decodeIfPresent([Room].self, forKey: .rooms) ?? []
+        crossovers = try container.decodeIfPresent([Crossover].self, forKey: .crossovers) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -256,6 +298,7 @@ extension Maze: Codable {
         try container.encode(rows(openRight), forKey: .right)
         try container.encode(rows(openDown), forKey: .down)
         try container.encode(rooms, forKey: .rooms)
+        try container.encode(crossovers, forKey: .crossovers)
     }
 
     private func rows(_ flags: [Bool]) -> [String] {

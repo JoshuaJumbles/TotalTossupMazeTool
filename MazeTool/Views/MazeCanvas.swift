@@ -44,6 +44,10 @@ struct MazeCanvas: View {
                     guard maze.isCarved(cell) else { continue }
                     let rect = geometry.rect(for: cell)
                     floor.addRect(rect)
+                    if let crossover = maze.crossover(at: cell), maze.isBridged(cell) {
+                        walls.addPath(BridgeShape(rect: rect, horizontal: crossover.horizontalOnTop).walls)
+                        continue
+                    }
                     for direction in Direction.allCases where !maze.isOpen(cell, cell.neighbor(direction)) {
                         let (start, end) = Self.side(direction, of: rect)
                         walls.move(to: start)
@@ -69,6 +73,16 @@ struct MazeCanvas: View {
             for route in analysis?.routes.values.map({ $0 }) ?? [] {
                 var tinted = Path()
                 route.cells.forEach { tinted.addRect(geometry.rect(for: $0)) }
+                for crossing in route.crossings {
+                    let rect = geometry.rect(for: crossing.cell)
+                    guard let crossover = maze.crossover(at: crossing.cell), maze.isBridged(crossing.cell) else {
+                        tinted.addRect(rect)
+                        continue
+                    }
+                    // The bridging route colours the deck; the tunnelling one shows at the mouths.
+                    let shape = BridgeShape(rect: rect, horizontal: crossover.horizontalOnTop)
+                    tinted.addPath(crossing.horizontal == crossover.horizontalOnTop ? shape.deck : shape.mouths)
+                }
                 route.rooms.forEach { tinted.addRect(geometry.rect(for: $0)) }
                 context.fill(tinted, with: .color(route.team.color.opacity(0.2)))
             }
@@ -88,6 +102,7 @@ struct MazeCanvas: View {
             )
             if showsBackdrop {
                 context.stroke(Path(geometry.frame), with: .color(ink), lineWidth: 1)
+                Self.drawCrossoverMarks(maze, geometry: geometry, context: context)
             }
 
             if let analysis {
@@ -113,6 +128,27 @@ struct MazeCanvas: View {
                 context.stroke(outline, with: .color(color), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
             }
         }
+    }
+
+    /// Marks crossover spots that don't yet have both paths through: a solid line along the
+    /// axis that will bridge, a dashed one along the axis that will tunnel. Editor only.
+    private static func drawCrossoverMarks(_ maze: Maze, geometry: GridGeometry, context: GraphicsContext) {
+        var over = Path()
+        var under = Path()
+        for crossover in maze.crossovers where !maze.isBridged(crossover.cell) {
+            let rect = geometry.rect(for: crossover.cell).insetBy(dx: geometry.cellSize * 0.12, dy: geometry.cellSize * 0.12)
+            var horizontal = Path()
+            horizontal.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            horizontal.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            var vertical = Path()
+            vertical.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            vertical.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            over.addPath(crossover.horizontalOnTop ? horizontal : vertical)
+            under.addPath(crossover.horizontalOnTop ? vertical : horizontal)
+        }
+        let width = max(geometry.cellSize * 0.1, 1.5)
+        context.stroke(under, with: .color(.indigo), style: StrokeStyle(lineWidth: width, dash: [width * 1.5, width * 1.5]))
+        context.stroke(over, with: .color(.indigo), style: StrokeStyle(lineWidth: width * 1.6, lineCap: .round))
     }
 
     private static func drawGuide(for symmetry: Symmetry, in frame: CGRect, context: GraphicsContext) {
@@ -215,6 +251,58 @@ struct MazeCanvas: View {
             lines.addLine(to: CGPoint(x: frame.maxX, y: y))
         }
         return lines
+    }
+}
+
+/// The outlines of a fulfilled crossover cell. The bridging path's two walls bow inward like
+/// a waist, leaving a sliver at each end of the other axis where the tunnelling path shows.
+private struct BridgeShape {
+    /// The bridge's two bowed walls.
+    let walls: Path
+    /// The bridge's floor, between its walls.
+    let deck: Path
+    /// The two slivers of the tunnelling path, outside the bridge's walls.
+    let mouths: Path
+
+    init(rect: CGRect, horizontal: Bool) {
+        // A quadratic curve reaches half its control point's offset, so the waist narrows the
+        // bridge by an eighth of the cell on each side.
+        let bow = rect.width * 0.25
+        let topLeft = CGPoint(x: rect.minX, y: rect.minY)
+        let bottomRight = CGPoint(x: rect.maxX, y: rect.maxY)
+        let topRight = CGPoint(x: rect.maxX, y: rect.minY)
+        let bottomLeft = CGPoint(x: rect.minX, y: rect.maxY)
+        // Each wall runs from `start` to `end`, pulled towards `control`.
+        let first: (start: CGPoint, end: CGPoint, control: CGPoint)
+        let second: (start: CGPoint, end: CGPoint, control: CGPoint)
+        if horizontal {
+            first = (topLeft, topRight, CGPoint(x: rect.midX, y: rect.minY + bow))
+            second = (bottomLeft, bottomRight, CGPoint(x: rect.midX, y: rect.maxY - bow))
+        } else {
+            first = (topLeft, bottomLeft, CGPoint(x: rect.minX + bow, y: rect.midY))
+            second = (topRight, bottomRight, CGPoint(x: rect.maxX - bow, y: rect.midY))
+        }
+
+        var walls = Path()
+        var mouths = Path()
+        for wall in [first, second] {
+            walls.move(to: wall.start)
+            walls.addQuadCurve(to: wall.end, control: wall.control)
+            mouths.move(to: wall.start)
+            mouths.addLine(to: wall.end)
+            mouths.addQuadCurve(to: wall.start, control: wall.control)
+            mouths.closeSubpath()
+        }
+        var deck = Path()
+        deck.move(to: first.start)
+        deck.addQuadCurve(to: first.end, control: first.control)
+        deck.addLine(to: second.end)
+        deck.addQuadCurve(to: second.start, control: second.control)
+        deck.closeSubpath()
+
+        self.walls = walls
+        self.deck = deck
+        self.mouths = mouths
     }
 }
 

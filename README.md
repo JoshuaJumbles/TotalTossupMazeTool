@@ -14,6 +14,7 @@ Early development. Working today:
 - Double tool: drag along a grid line to carve two parallel corridors, one on each side
 - Room tool: drag a diagonal to place a rectangular room
 - Mark tool: tap a room to cycle blue Start, red Start, End
+- Tunnel tool: tap to mark a crossover spot where two straight paths cross, one bridging over the other; tap again to flip which is on top
 - Erase tool, with undo and redo per stroke
 - Race overlay: team colour along each path, a step number at every stop, and a badge where each move ends
 - Race chip and sheet: moves per team, steps per move, and a list of issues
