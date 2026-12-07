@@ -266,8 +266,8 @@ private struct BridgeShape {
 
     init(rect: CGRect, horizontal: Bool) {
         // A quadratic curve reaches half its control point's offset, so the waist narrows the
-        // bridge by a quarter of the cell on each side.
-        let bow = rect.width * 0.5
+        // bridge by an eighth of the cell on each side.
+        let bow = rect.width * 0.25
         let topLeft = CGPoint(x: rect.minX, y: rect.minY)
         let bottomRight = CGPoint(x: rect.maxX, y: rect.maxY)
         let topRight = CGPoint(x: rect.maxX, y: rect.minY)
