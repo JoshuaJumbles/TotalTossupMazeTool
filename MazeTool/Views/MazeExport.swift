@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Renders a maze to transparent PNGs. Exports always use the light look, whatever the
-/// app's appearance: black walls with nothing behind them.
+/// Renders a maze to transparent PNGs, and writes its routes as JSON. Images always use the
+/// light look, whatever the app's appearance: black walls with nothing behind them.
 @MainActor
 enum MazeExport {
     enum Style: String, CaseIterable, Identifiable {
@@ -72,9 +72,37 @@ enum MazeExport {
         guard let data = image(of: document, style: style)?.pngData() else {
             throw CocoaError(.fileWriteUnknown)
         }
+        return try write(data, named: "\(fileName(for: document.name))-\(style.fileSuffix).png")
+    }
+
+    /// The maze's finished routes, with the measurements that line them up with its PNG.
+    static func raceData(of document: MazeDocument) -> MazeRaceData {
+        let size = pixelSize(of: document)
+        return MazeRaceData(
+            document: document,
+            image: MazeRaceData.Image(
+                width: Int(size.width),
+                height: Int(size.height),
+                cellSize: Double(cellPoints * scale),
+                inset: Double(inset(for: document) * scale)
+            )
+        )
+    }
+
+    /// Writes the race data to a temporary JSON file named after the maze, ready to share.
+    static func writeJSON(of document: MazeDocument) throws -> URL {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try write(
+            encoder.encode(raceData(of: document)),
+            named: "\(fileName(for: document.name))-data.json"
+        )
+    }
+
+    private static func write(_ data: Data, named name: String) throws -> URL {
         let directory = URL.temporaryDirectory.appending(path: "Export", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: "\(fileName(for: document.name))-\(style.fileSuffix).png")
+        let url = directory.appending(path: name)
         try data.write(to: url, options: .atomic)
         return url
     }
