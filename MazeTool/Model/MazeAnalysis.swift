@@ -34,6 +34,15 @@ struct Route: Equatable {
         var horizontal: Bool
     }
 
+    /// A room the route touches, with the room cells it comes in and goes out by.
+    struct Visit: Equatable {
+        var room: Room
+        /// Nil for the Start.
+        var entrance: Cell?
+        /// Nil for the End, and for a room the route gets stuck in.
+        var exit: Cell?
+    }
+
     let team: Team
     /// Corridor cells on the route, in walking order. Crossover cells are in `crossings` instead.
     var cells: [Cell] = []
@@ -41,6 +50,8 @@ struct Route: Equatable {
     var crossings: [Crossing] = []
     /// Rooms passed through between the Start and the End.
     var rooms: [Room] = []
+    /// Every room touched in walking order, from the Start to the End.
+    var visits: [Visit] = []
     var stops: [Stop] = []
     /// Steps from Start to End, counting the final run into the End. Nil until the route reaches an End.
     var totalSteps: Int?
@@ -174,6 +185,8 @@ struct MazeAnalysis {
             return route
         }
 
+        route.visits.append(Route.Visit(room: start, exit: exits[0].inside))
+
         var previous = exits[0].inside
         var current = exits[0].outside
         var steps = 0
@@ -183,11 +196,13 @@ struct MazeAnalysis {
                 steps += 1
                 if room.marker == .end {
                     route.totalSteps = steps
+                    route.visits.append(Route.Visit(room: room, entrance: current))
                     return route
                 }
                 guard room.marker == nil else { return stopped("path runs into a Start room", at: current) }
                 guard !route.rooms.contains(room) else { return stopped("path loops back on itself", at: current) }
                 route.rooms.append(room)
+                route.visits.append(Route.Visit(room: room, entrance: current))
                 route.stops.append(Route.Stop(step: steps, anchor: .room(room)))
 
                 let entrance = (inside: current, outside: previous)
@@ -198,6 +213,7 @@ struct MazeAnalysis {
                         at: current
                     )
                 }
+                route.visits[route.visits.count - 1].exit = onward[0].inside
                 previous = onward[0].inside
                 current = onward[0].outside
                 continue

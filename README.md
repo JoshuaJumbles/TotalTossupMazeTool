@@ -25,6 +25,7 @@ Early development. Working today:
 - Zoom: pinch to zoom up to 5×, drag with two fingers to pan, one finger still draws
 - iPad: runs in any orientation; in landscape the tools move beside the maze
 - Export: transparent PNGs of the bare walls, the walls with editor overlays, or both, through the share sheet
+- Data export: a JSON file of each finished path's stops, rooms and crossings, for drawing progress over the maze in Total Tossup Live ([format](docs/race-data.md))
 - Mazes save after every stroke
 
 
